@@ -1,0 +1,8 @@
+[package]
+name = "genius_square"
+version = "0.1.0"
+edition = "2024"
+description = "Solve Genius Square and search for uniquely solvable blocker layouts"
+license = "MIT"
+
+[dependencies]
