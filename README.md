@@ -7,6 +7,7 @@ All rotations and flips are allowed.
 ```sh
 cargo run --release
 cargo run --release -- --seed 42 --attempts 100000
+cargo run --release -- collect --seed 42 --attempts 100000
 cargo run --release -- solve A1 B2 C3 D4 E5 F6 A6
 cargo test
 ```
@@ -16,6 +17,20 @@ without replacement and displays up to two solutions. It then samples layouts
 until it finds one with exactly one solution or reaches the attempt limit.
 The seed is printed so a search can be reproduced. A failed bounded search
 reports failure, not proof that unique layouts are impossible.
+
+The `collect` mode uses the **entire attempt budget** and prints every uniquely
+solvable configuration it finds, along with its solution and summary counts.
+Each layout is canonicalized over all eight rotations/reflections of the square.
+Symmetry-equivalent random samples (including exact repeats) count toward the
+attempt budget but are solved only once, and only one representative is retained.
+Solutions are computed on the canonical board so their coordinates match the
+printed blockers. The output order is reproducible for a given seed and budget.
+Zero discoveries is a successful bounded search, not proof none exist.
+Save the printed collection to a file with shell redirection:
+
+```sh
+cargo run --release -- collect --seed 42 --attempts 100000 > unique-layouts.txt
+```
 
 Blockers may occupy **any seven distinct cells**; this is not a simulation of
 the game's seven dice. Rows A-F run top to bottom, columns 1-6 left to right.

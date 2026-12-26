@@ -6,12 +6,16 @@ Genius Square solver
 
 Usage:
   genius_square [--seed N] [--attempts N]
+  genius_square collect [--seed N] [--attempts N]
   genius_square solve A1 B2 C3 D4 E5 F6 A6
 
 Default: check a random layout, then search for exactly one solution.
 --seed N       Reproduce the random sequence (default: system time)
 --attempts N   Maximum layouts to check (default: 100000)
 solve          Check seven supplied blockers and display up to two solutions
+collect        Use the entire budget and print all uniquely solvable layouts,
+               de-duplicated under rotations and reflections. Duplicate random
+               samples count toward --attempts but are not solved again.
 
 Rows A-F run top to bottom; columns 1-6 run left to right.
 Rotations and flips are allowed. Blockers are unrestricted distinct cells,
@@ -49,7 +53,8 @@ fn run() -> Result<(), String> {
     }
     let mut seed = None;
     let mut attempts = 100_000usize;
-    let mut arguments = args.iter();
+    let collect = args.first().is_some_and(|arg| arg == "collect");
+    let mut arguments = args[usize::from(collect)..].iter();
     while let Some(arg) = arguments.next() {
         match arg.as_str() {
             "--seed" => {
@@ -85,6 +90,27 @@ fn run() -> Result<(), String> {
     };
     println!("Seed: {seed}");
     let mut random = Random::new(seed);
+    if collect {
+        let collection = solver.collect_unique(&mut random, attempts)?;
+        println!(
+            "Processed {attempts} random samples: {} uniquely solvable configurations, \
+             {} unsolvable, {} with multiple solutions, {} symmetry-equivalent duplicates.",
+            collection.unique.len(),
+            collection.unsolvable,
+            collection.multiple,
+            collection.duplicates,
+        );
+        for (i, (board, solution)) in collection.unique.iter().enumerate() {
+            println!("Unique configuration {}:", i + 1);
+            println!("Blockers: {}", board.coordinates().join(" "));
+            println!("{}", board.render(Some(solution)));
+        }
+        if collection.unique.is_empty() {
+            println!("No unique layouts found within this budget; this does not prove none exist.");
+        }
+        legend();
+        return Ok(());
+    }
     let mut unsolvable = 0;
     let mut multiple = 0;
     for attempt in 1..=attempts {
