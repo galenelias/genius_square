@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 
+mod kitty;
+
 pub const SIDE: usize = 6;
 pub const CELLS: usize = SIDE * SIDE;
 pub const BLOCKERS: usize = 7;
@@ -12,6 +14,13 @@ pub struct Piece {
     pub symbol: char,
     pub name: &'static str,
     pub cells: &'static [(i8, i8)],
+    pub background: &'static str,
+}
+
+impl Piece {
+    pub fn swatch(&self) -> String {
+        format!("{}  \x1b[0m", self.background)
+    }
 }
 
 pub const PIECES: [Piece; 9] = [
@@ -19,46 +28,55 @@ pub const PIECES: [Piece; 9] = [
         symbol: 'B',
         name: "Blue (single)",
         cells: &[(0, 0)],
+        background: "\x1b[44m",
     },
     Piece {
         symbol: 'N',
         name: "Brown (domino)",
         cells: &[(0, 0), (1, 0)],
+        background: "\x1b[48;5;130m",
     },
     Piece {
         symbol: 'O',
         name: "Orange (straight three)",
         cells: &[(0, 0), (1, 0), (2, 0)],
+        background: "\x1b[48;5;208m",
     },
     Piece {
         symbol: 'P',
         name: "Purple (corner three)",
         cells: &[(0, 0), (1, 0), (0, 1)],
+        background: "\x1b[45m",
     },
     Piece {
         symbol: 'I',
         name: "Gray (straight four)",
         cells: &[(0, 0), (1, 0), (2, 0), (3, 0)],
+        background: "\x1b[100m",
     },
     Piece {
         symbol: 'C',
         name: "Cyan (L)",
         cells: &[(0, 0), (1, 0), (2, 0), (2, 1)],
+        background: "\x1b[46m",
     },
     Piece {
         symbol: 'G',
         name: "Green (square)",
         cells: &[(0, 0), (1, 0), (0, 1), (1, 1)],
+        background: "\x1b[42m",
     },
     Piece {
         symbol: 'Y',
         name: "Yellow (T)",
         cells: &[(0, 0), (1, 0), (2, 0), (1, 1)],
+        background: "\x1b[43m",
     },
     Piece {
         symbol: 'R',
         name: "Red (zigzag)",
         cells: &[(0, 0), (1, 0), (1, 1), (2, 1)],
+        background: "\x1b[41m",
     },
 ];
 
@@ -119,19 +137,42 @@ impl Board {
     }
 
     pub fn render(self, solution: Option<&Solution>) -> String {
-        let mut output = String::from("  1 2 3 4 5 6\n");
+        self.render_grid(solution, false)
+    }
+
+    /// ANSI background-colored cells, with a reset after each cell.
+    pub fn render_colored(self, solution: &Solution) -> String {
+        self.render_grid(Some(solution), true)
+    }
+
+    fn render_grid(self, solution: Option<&Solution>, colored: bool) -> String {
+        let mut output = String::from(if colored {
+            "  1  2  3  4  5  6\n"
+        } else {
+            "  1 2 3 4 5 6\n"
+        });
         for row in 0..SIDE {
             output.push((b'A' + row as u8) as char);
             for column in 0..SIDE {
                 let bit = 1 << (row * SIDE + column);
+                let piece =
+                    solution.and_then(|s| s.placements.iter().position(|mask| mask & bit != 0));
+                output.push(' ');
+                if colored {
+                    if self.blocked & bit != 0 {
+                        output.push_str("\x1b[40;97m##\x1b[0m");
+                    } else if let Some(piece) = piece {
+                        output.push_str(&PIECES[piece].swatch());
+                    } else {
+                        output.push_str("..");
+                    }
+                    continue;
+                }
                 let symbol = if self.blocked & bit != 0 {
                     '#'
                 } else {
-                    solution
-                        .and_then(|s| s.placements.iter().position(|mask| mask & bit != 0))
-                        .map_or('.', |piece| PIECES[piece].symbol)
+                    piece.map_or('.', |piece| PIECES[piece].symbol)
                 };
-                output.push(' ');
                 output.push(symbol);
             }
             output.push('\n');

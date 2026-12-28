@@ -1,23 +1,27 @@
-use genius_square::{Board, PIECES, Random, Solver, parse_coordinate};
+use genius_square::{Board, Random, Solution, Solver, parse_coordinate};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const HELP: &str = "\
 Genius Square solver
 
 Usage:
-  genius_square [--seed N] [--attempts N]
-  genius_square collect [--seed N] [--attempts N]
-  genius_square solve A1 B2 C3 D4 E5 F6 A6
+  genius_square [--kitty] [--seed N] [--attempts N]
+  genius_square collect [--kitty] [--seed N] [--attempts N]
+  genius_square solve [--kitty] A1 B2 C3 D4 E5 F6 A6
 
 Default: check a random layout, then search for exactly one solution.
 --seed N       Reproduce the random sequence (default: system time)
 --attempts N   Maximum layouts to check (default: 100000)
+--kitty        Draw boards as images using the Kitty graphics protocol.
+               Requires a compatible terminal; no automatic fallback.
 solve          Check seven supplied blockers and display up to two solutions
 collect        Use the entire budget and print all uniquely solvable layouts,
                de-duplicated under rotations and reflections. Duplicate random
                samples count toward --attempts but are not solved again.
+               Only initial blocker boards are printed, never their solutions.
 
 Rows A-F run top to bottom; columns 1-6 run left to right.
+Solutions use ANSI terminal background colors; ## marks a blocker.
 Rotations and flips are allowed. Blockers are unrestricted distinct cells,
 not restricted by the game's dice. Uniqueness means one colored tiling
 on the fixed board; different placement orders do not count.";
@@ -30,11 +34,13 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!("{HELP}");
         return Ok(());
     }
+    let kitty = args.iter().any(|arg| arg == "--kitty");
+    args.retain(|arg| arg != "--kitty");
     let solver = Solver::new();
     if args.first().is_some_and(|arg| arg == "solve") {
         let cells = args[1..]
@@ -44,11 +50,14 @@ fn run() -> Result<(), String> {
         let board = Board::new(&cells)?;
         let result = solver.solve(board, 2)?;
         println!("Blockers: {}\n{result}", board.coordinates().join(" "));
-        println!("{}", board.render(None));
+        println!("{}", render_board(board, None, kitty));
         for (i, solution) in result.solutions.iter().enumerate() {
-            println!("Solution {}:\n{}", i + 1, board.render(Some(solution)));
+            println!(
+                "Solution {}:\n{}",
+                i + 1,
+                render_board(board, Some(solution), kitty)
+            );
         }
-        legend();
         return Ok(());
     }
     let mut seed = None;
@@ -100,15 +109,14 @@ fn run() -> Result<(), String> {
             collection.multiple,
             collection.duplicates,
         );
-        for (i, (board, solution)) in collection.unique.iter().enumerate() {
+        for (i, (board, _)) in collection.unique.iter().enumerate() {
             println!("Unique configuration {}:", i + 1);
             println!("Blockers: {}", board.coordinates().join(" "));
-            println!("{}", board.render(Some(solution)));
+            println!("{}", render_board(*board, None, kitty));
         }
         if collection.unique.is_empty() {
             println!("No unique layouts found within this budget; this does not prove none exist.");
         }
-        legend();
         return Ok(());
     }
     let mut unsolvable = 0;
@@ -118,12 +126,12 @@ fn run() -> Result<(), String> {
         let result = solver.solve(board, 2)?;
         if attempt == 1 {
             println!("Initial random blockers: {}", board.coordinates().join(" "));
-            println!("{result}\n{}", board.render(None));
+            println!("{result}\n{}", render_board(board, None, kitty));
             for (i, solution) in result.solutions.iter().enumerate() {
                 println!(
                     "Initial solution {}:\n{}",
                     i + 1,
-                    board.render(Some(solution))
+                    render_board(board, Some(solution), kitty)
                 );
             }
         }
@@ -132,14 +140,14 @@ fn run() -> Result<(), String> {
             println!("Blockers: {}", board.coordinates().join(" "));
             println!(
                 "Exactly one solution (exhaustive search):\n{}",
-                board.render(Some(&result.solutions[0]))
+                render_board(board, Some(&result.solutions[0]), kitty)
             );
             println!(
                 "Earlier layouts: {unsolvable} unsolvable, {multiple} with multiple solutions."
             );
-            legend();
             return Ok(());
         }
+
         if result.solutions.is_empty() {
             unsolvable += 1;
         } else {
@@ -152,9 +160,12 @@ fn run() -> Result<(), String> {
     ))
 }
 
-fn legend() {
-    println!("# = blocker");
-    for piece in &PIECES {
-        println!("{} = {}", piece.symbol, piece.name);
+fn render_board(board: Board, solution: Option<&Solution>, kitty: bool) -> String {
+    if kitty {
+        board.render_kitty(solution)
+    } else if let Some(solution) = solution {
+        board.render_colored(solution)
+    } else {
+        board.render(None)
     }
 }
